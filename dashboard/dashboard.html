@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Safe Dashboard</title>
+<style>
+:root{--bg:#0f1218;--card:#1a1f2b;--fg:#e8ecf3;--mut:#8b95a8;--ok:#2ecc71;--bad:#ff4d4f;--warn:#f5a623}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--fg);padding:16px}
+h1{font-size:20px;margin:0 0 12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.bar input{background:var(--card);color:var(--fg);border:1px solid #2c3446;border-radius:6px;padding:6px 8px}
+.bar input.topic{width:340px;max-width:100%}
+.bar button{background:#2d6cdf;color:#fff;border:0;border-radius:6px;padding:7px 12px;cursor:pointer}
+.pill{padding:4px 10px;border-radius:99px;font-size:13px;font-weight:600;background:#333}
+.on{background:var(--ok);color:#06210f}.off{background:var(--bad);color:#2b0505}.warn{background:var(--warn);color:#2b1a00}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.card{background:var(--card);border-radius:10px;padding:12px}
+.card .k{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.card .v{font-size:22px;font-weight:700;margin-top:4px;word-break:break-word}
+.big{grid-column:1/-1;text-align:center;padding:18px}
+.big .v{font-size:38px}
+.LOCKED{color:var(--ok)}.UNLOCKED{color:var(--warn)}.TAMPER_ALARM{color:var(--bad)}
+pre{background:var(--card);padding:10px;border-radius:8px;overflow:auto;font-size:12px;margin-top:14px;color:var(--mut)}
+</style>
+</head>
+<body>
+<h1>Smart IoT Safe — <span id="team">QT 001</span></h1>
+<div class="bar">
+  <input id="topic" class="topic" value="techquest2026/smartsafe/team-01/status">
+  <button id="apply">Connect</button>
+  <span id="conn" class="pill off">MQTT: OFFLINE</span>
+  <span id="live" class="pill off">NO DATA</span>
+</div>
+
+<div class="grid">
+  <div class="card big"><div class="k">Safe state</div><div class="v" id="state">—</div></div>
+  <div class="card"><div class="k">Tamper alert</div><div class="v" id="tamper">—</div></div>
+  <div class="card"><div class="k">Failed attempts</div><div class="v" id="failed">—</div></div>
+  <div class="card"><div class="k">Ambient (LDR)</div><div class="v" id="ambient">—</div></div>
+  <div class="card"><div class="k">Servo angle</div><div class="v" id="servo">—</div></div>
+  <div class="card"><div class="k">Last unlock method</div><div class="v" id="method">—</div></div>
+  <div class="card"><div class="k">FSM state</div><div class="v" id="fsm" style="font-size:15px">—</div></div>
+  <div class="card"><div class="k">MPU6050</div><div class="v" id="mpu">—</div></div>
+  <div class="card"><div class="k">OLED</div><div class="v" id="oled">—</div></div>
+  <div class="card"><div class="k">Tilt switch</div><div class="v" id="tilt">—</div></div>
+  <div class="card"><div class="k">ADC line</div><div class="v" id="adc">—</div></div>
+  <div class="card"><div class="k">Device Wi-Fi</div><div class="v" id="wifi">—</div></div>
+  <div class="card"><div class="k">Last telemetry</div><div class="v" id="ts" style="font-size:16px">—</div></div>
+</div>
+<pre id="raw">waiting for telemetry...</pre>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+const URLS = ["wss://broker.hivemq.com:8884/mqtt"];
+const STALE_MS = 8000;
+const $ = id => document.getElementById(id);
+let client = null, lastRx = 0;
+
+function setPill(el, cls, text){ el.className = "pill " + cls; el.textContent = text; }
+function yn(el, v, good, bad){
+  el.textContent = v ? good : bad;
+  el.style.color = (v ? (good==="OK"||good==="NONE"||good==="CLEAR" ? "var(--ok)" : "var(--bad)") : (bad==="OK"||bad==="CLEAR"?"var(--ok)":"var(--bad)"));
+}
+
+function render(d){
+  const s = String(d.safe_state);
+  $("state").textContent = s; $("state").className = "v " + s;
+  $("tamper").textContent = d.tamper_alert ? "ALERT" : "CLEAR";
+  $("tamper").style.color = d.tamper_alert ? "var(--bad)" : "var(--ok)";
+  $("failed").textContent = d.failed_attempts;
+  $("ambient").textContent = d.ambient_sensor_value;
+  $("servo").textContent = d.servo_angle + "°";
+  $("method").textContent = d.last_unlock_method ?? "—";
+  $("fsm").textContent = d.fsm_state ?? "—";
+  const flag = (id, v, ok, bad, goodWhenTrue) => {
+    if (v === undefined) { $(id).textContent = "—"; return; }
+    $(id).textContent = v ? ok : bad;
+    $(id).style.color = (v === goodWhenTrue) ? "var(--ok)" : "var(--bad)";
+  };
+  flag("mpu", d.mpu6050_connected, "CONNECTED", "LOST", true);
+  flag("oled", d.oled_connected, "CONNECTED", "LOST", true);
+  flag("adc", d.adc_fault, "FAULT", "OK", false);
+  flag("wifi", d.wifi_connected, "ONLINE", "OFFLINE", true);
+  if (d.tilt_detected === undefined) $("tilt").textContent = "—";
+  else { $("tilt").textContent = d.tilt_detected ? "TILTED" : "LEVEL"; $("tilt").style.color = d.tilt_detected ? "var(--bad)" : "var(--ok)"; }
+  if (d.team_code) $("team").textContent = d.team_code;
+  $("ts").textContent = new Date().toLocaleTimeString();
+  $("raw").textContent = JSON.stringify(d, null, 2);
+}
+
+function valid(d){
+  return d && typeof d === "object" &&
+    ["LOCKED","UNLOCKED","TAMPER_ALARM"].includes(d.safe_state) &&
+    typeof d.tamper_alert === "boolean" &&
+    Number.isFinite(d.failed_attempts) &&
+    Number.isFinite(d.ambient_sensor_value) &&
+    Number.isFinite(d.servo_angle);
+}
+
+function connect(){
+  if (client) { client.end(true); client = null; }
+  const topic = $("topic").value.trim();
+  setPill($("conn"), "warn", "MQTT: CONNECTING");
+  client = mqtt.connect(URLS[0], { clientId: "dash-" + Math.random().toString(16).slice(2, 10), reconnectPeriod: 3000, connectTimeout: 8000 });
+  client.on("connect", () => { setPill($("conn"), "on", "MQTT: ONLINE"); client.subscribe(topic); });
+  client.on("reconnect", () => setPill($("conn"), "warn", "MQTT: RECONNECTING"));
+  client.on("close", () => setPill($("conn"), "off", "MQTT: OFFLINE"));
+  client.on("error", e => { setPill($("conn"), "off", "MQTT ERROR: " + (e.message || e)); });
+  client.on("message", (t, payload) => {
+    let d;
+    try { d = JSON.parse(payload.toString()); } catch { $("raw").textContent = "Malformed JSON: " + payload.toString(); return; }
+    if (!valid(d)) { $("raw").textContent = "Invalid telemetry: " + payload.toString(); return; }
+    lastRx = Date.now();
+    render(d);
+  });
+}
+
+setInterval(() => {
+  if (!lastRx) return setPill($("live"), "off", "NO DATA");
+  const age = Date.now() - lastRx;
+  if (age > STALE_MS) setPill($("live"), "off", "STALE " + Math.round(age/1000) + "s");
+  else setPill($("live"), "on", "LIVE");
+}, 500);
+
+$("apply").onclick = connect;
+connect();
+</script>
+</body>
+</html>
