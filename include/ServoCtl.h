@@ -8,6 +8,7 @@ public:
   void lock() { target_ = 0; }
   void unlock();
   void lockNow();
+  void restoreUnlocked();
   int angle() const { return cur_; }
 private:
   void write(int a);

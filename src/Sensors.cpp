@@ -16,6 +16,10 @@ bool Sensors::initMpu() {
   Wire.beginTransmission(MPU_ADDR);
   Wire.write(0x6B);
   Wire.write(0x00);
+  if (Wire.endTransmission() != 0) return false;
+  Wire.beginTransmission(MPU_ADDR);
+  Wire.write(0x1C);
+  Wire.write(0x08);
   return Wire.endTransmission() == 0;
 }
 
@@ -23,22 +27,15 @@ bool Sensors::readMpu() {
   Wire.beginTransmission(MPU_ADDR);
   Wire.write(0x3B);
   if (Wire.endTransmission(false) != 0) return false;
-  if (Wire.requestFrom((int)MPU_ADDR, 14) != 14) return false;
-  int16_t v[7];
-  for (int i = 0; i < 7; i++) {
+  if (Wire.requestFrom((int)MPU_ADDR, 6) != 6) return false;
+  int16_t v[3];
+  for (int i = 0; i < 3; i++) {
     int hi = Wire.read();
     int lo = Wire.read();
     v[i] = (int16_t)((hi << 8) | lo);
   }
-  float ax = v[0] / 16384.0f, ay = v[1] / 16384.0f, az = v[2] / 16384.0f;
-  float gx = v[4] / 131.0f, gy = v[5] / 131.0f, gz = v[6] / 131.0f;
-  float a = sqrtf(ax * ax + ay * ay + az * az);
-  float g = sqrtf(gx * gx + gy * gy + gz * gz);
-  if (fabsf(a - 1.0f) > MPU_ACCEL_DELTA_G || g > MPU_GYRO_DPS) {
-    if (hits_ < 255) hits_++;
-  } else {
-    hits_ = 0;
-  }
+  float ax = v[0] / 8192.0f, ay = v[1] / 8192.0f, az = v[2] / 8192.0f;
+  shock_ = sqrtf(ax * ax + ay * ay + az * az) > MPU_SHOCK_G;
   return true;
 }
 
@@ -70,11 +67,9 @@ void Sensors::update(uint32_t now, bool mpuPresent) {
   else if (now - tiltChange_ >= TILT_DEBOUNCE_MS) tilt_ = t;
 
   if (!mpuPresent) {
-    motion_ = false;
-    hits_ = 0;
+    shock_ = false;
   } else if (now - lastMpu_ >= MPU_SAMPLE_MS) {
     lastMpu_ = now;
-    if (!readMpu()) hits_ = 0;
-    motion_ = hits_ >= MPU_HITS;
+    if (!readMpu()) shock_ = false;
   }
 }

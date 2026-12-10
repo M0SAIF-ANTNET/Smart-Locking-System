@@ -7,7 +7,6 @@ static const int CH = 0;
 void ServoCtl::begin() {
   ledcSetup(CH, 50, 16);
   ledcAttachPin(Pin::SERVO, CH);
-  lockNow();
 }
 
 void ServoCtl::write(int a) {
@@ -31,4 +30,10 @@ void ServoCtl::update(uint32_t now) {
     cur_ += (target_ > cur_) ? 1 : -1;
     write(cur_);
   }
+}
+
+void ServoCtl::restoreUnlocked() {
+  target_ = SERVO_UNLOCKED;
+  cur_ = SERVO_UNLOCKED;
+  write(SERVO_UNLOCKED);
 }

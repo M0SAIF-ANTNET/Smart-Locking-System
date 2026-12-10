@@ -41,6 +41,7 @@ pre{background:var(--card);padding:10px;border-radius:8px;overflow:auto;font-siz
   <div class="card"><div class="k">Ambient (LDR)</div><div class="v" id="ambient">—</div></div>
   <div class="card"><div class="k">Servo angle</div><div class="v" id="servo">—</div></div>
   <div class="card"><div class="k">Last unlock method</div><div class="v" id="method">—</div></div>
+  <div class="card"><div class="k">Event</div><div class="v" id="event" style="font-size:15px">—</div></div>
   <div class="card"><div class="k">FSM state</div><div class="v" id="fsm" style="font-size:15px">—</div></div>
   <div class="card"><div class="k">MPU6050</div><div class="v" id="mpu">—</div></div>
   <div class="card"><div class="k">OLED</div><div class="v" id="oled">—</div></div>
@@ -74,6 +75,8 @@ function render(d){
   $("servo").textContent = d.servo_angle + "°";
   $("method").textContent = d.last_unlock_method ?? "—";
   $("fsm").textContent = d.fsm_state ?? "—";
+  $("event").textContent = d.event ?? "—";
+  $("event").style.color = (d.event && d.event !== "NONE") ? "var(--warn)" : "var(--fg)";
   const flag = (id, v, ok, bad, goodWhenTrue) => {
     if (v === undefined) { $(id).textContent = "—"; return; }
     $(id).textContent = v ? ok : bad;

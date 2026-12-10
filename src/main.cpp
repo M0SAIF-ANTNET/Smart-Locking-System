@@ -63,8 +63,8 @@ void loop() {
 
   if (now - lastDbg >= 1000) {
     lastDbg = now;
-    Serial.printf("state=%d ldr=%d raw=%d tilt=%d motion=%d mpu=%d oled=%d wifi=%d mqtt=%d\n",
+    Serial.printf("state=%d ldr=%d raw=%d tilt=%d shock=%d mpu=%d oled=%d wifi=%d mqtt=%d\n",
                   (int)safe.state(), sensors.ldr(), sensors.rawLdr(), sensors.tilt(),
-                  sensors.motion(), faults.mpuOk(), faults.oledOk(), net.wifiUp(), net.mqttUp());
+                  sensors.shock(), faults.mpuOk(), faults.oledOk(), net.wifiUp(), net.mqttUp());
   }
 }

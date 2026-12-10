@@ -11,6 +11,7 @@ struct Telemetry {
   const char* safeState;
   const char* fsmState;
   const char* unlockMethod;
+  const char* event;
   bool tamper;
   uint8_t failed;
   int ambient;

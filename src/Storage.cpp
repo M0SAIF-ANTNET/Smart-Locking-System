@@ -4,7 +4,8 @@
 void Storage::begin() {
   p_.begin(NVS_NAMESPACE, false);
   failed_ = p_.getUChar("failed", 0);
-  lockout_ = p_.getBool("lockout", false);
+  alarm_ = p_.getBool("alarm", false);
+  unlocked_ = p_.getBool("unlocked", false);
 }
 
 void Storage::setFailed(uint8_t v) {
@@ -13,8 +14,14 @@ void Storage::setFailed(uint8_t v) {
   p_.putUChar("failed", v);
 }
 
-void Storage::setLockout(bool v) {
-  if (v == lockout_) return;
-  lockout_ = v;
-  p_.putBool("lockout", v);
+void Storage::setAlarm(bool v) {
+  if (v == alarm_) return;
+  alarm_ = v;
+  p_.putBool("alarm", v);
+}
+
+void Storage::setUnlocked(bool v) {
+  if (v == unlocked_) return;
+  unlocked_ = v;
+  p_.putBool("unlocked", v);
 }

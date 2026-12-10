@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include "Config.h"
 #include "Types.h"
 #include "Buttons.h"
 #include "Sensors.h"
@@ -8,7 +9,6 @@
 #include "Buzzer.h"
 #include "Storage.h"
 #include "Net.h"
-#include "Config.h"
 
 class Safe {
 public:
@@ -24,10 +24,7 @@ private:
   void setMsg(const char* m, uint32_t now);
   void clearPin();
   void addDigit(int k, uint32_t now);
-  void startLockout(uint32_t now);
-  void enterIdle(uint32_t now);
-  void enterTamper(uint32_t now);
-  void enterFault(uint32_t now);
+  void startAlarm(uint32_t now, const char* event, const char* why);
 
   Buttons& b_; Sensors& s_; FaultMonitor& f_; ServoCtl& sv_; Buzzer& bz_; Storage& st_; Net& n_;
   State state_ = State::BOOT;
@@ -35,6 +32,7 @@ private:
   uint8_t pinLen_ = 0;
   char msg_[24] = {};
   const char* method_ = "NONE";
-  bool clearing_ = false;
-  uint32_t since_ = 0, armAt_ = 0, lastInput_ = 0, lockoutEnd_ = 0, clearSince_ = 0, msgUntil_ = 0, netUp_ = 0;
+  const char* event_ = "NONE";
+  const char* why_ = "";
+  uint32_t since_ = 0, armAt_ = 0, lastInput_ = 0, alarmEnd_ = 0, msgUntil_ = 0, netUp_ = 0, eventUntil_ = 0;
 };

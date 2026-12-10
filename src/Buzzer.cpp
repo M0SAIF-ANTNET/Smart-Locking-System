@@ -9,7 +9,7 @@ static const BeepStep P_PIN_OK[] = {{1800,70},{0,30},{2400,90}};
 static const BeepStep P_AUTH_OK[] = {{1500,90},{0,30},{2000,90},{0,30},{2600,200}};
 static const BeepStep P_AUTH_FAIL[] = {{400,250},{0,80},{300,350}};
 static const BeepStep P_LOCKOUT[] = {{500,150},{0,100},{500,150},{0,100},{500,500}};
-static const BeepStep P_TAMPER[] = {{3000,150},{1500,150}};
+static const BeepStep P_TAMPER[] = {{2800,150},{0,100},{1800,150},{0,100},{2800,150},{0,300}};
 static const BeepStep P_FAULT[] = {{2500,100},{0,100},{2500,100},{0,400}};
 static const BeepStep P_LOCKED[] = {{1200,60},{800,100}};
 

@@ -9,8 +9,20 @@ static const char* const NAMES[] = {
 void Safe::begin(uint32_t now) {
   armAt_ = now + ARM_DELAY_MS;
   netUp_ = now;
-  bz_.play(Beep::BOOT);
-  go(State::INITIALIZING, now);
+  if (st_.alarm()) {
+    startAlarm(now, "ALARM_RESTORED", "RESTORED");
+  } else if (st_.unlocked()) {
+    sv_.restoreUnlocked();
+    method_ = "RESTORED";
+    event_ = "STATE_RESTORED_UNLOCKED";
+    eventUntil_ = now + RECOVERY_EVENT_MS;
+    bz_.play(Beep::PIN_OK);
+    go(State::UNLOCKED, now);
+  } else {
+    sv_.lockNow();
+    bz_.play(Beep::BOOT);
+    go(State::LOCKED, now);
+  }
 }
 
 void Safe::setMsg(const char* m, uint32_t now) {
@@ -29,50 +41,27 @@ void Safe::addDigit(int k, uint32_t now) {
   lastInput_ = now;
 }
 
-void Safe::startLockout(uint32_t now) {
-  clearPin();
-  sv_.lock();
-  st_.setLockout(true);
-  lockoutEnd_ = now + LOCKOUT_MS;
-  bz_.stop();
-  bz_.play(Beep::LOCKOUT);
-  go(State::LOCKOUT, now);
-}
-
-void Safe::enterIdle(uint32_t now) {
-  if (st_.lockout()) startLockout(now);
-  else go(State::LOCKED, now);
-}
-
-void Safe::enterTamper(uint32_t now) {
+void Safe::startAlarm(uint32_t now, const char* event, const char* why) {
   clearPin();
   sv_.lockNow();
-  st_.setLockout(true);
+  st_.setUnlocked(false);
+  st_.setAlarm(true);
+  alarmEnd_ = now + ALARM_MS;
+  event_ = event;
+  why_ = why;
   bz_.stop();
   bz_.play(Beep::TAMPER, true);
-  clearing_ = false;
   go(State::TAMPER_ALARM, now);
-}
-
-void Safe::enterFault(uint32_t now) {
-  clearPin();
-  sv_.lockNow();
-  bz_.stop();
-  bz_.play(Beep::SENSOR_FAULT, true);
-  clearing_ = false;
-  go(State::SENSOR_FAULT, now);
 }
 
 void Safe::update(uint32_t now) {
   if (state_ == State::BOOT) return;
-  if (state_ == State::INITIALIZING) {
-    if (now >= armAt_) enterIdle(now);
-    return;
-  }
+  bool armed = now >= armAt_;
 
-  if (state_ != State::TAMPER_ALARM) {
-    if (s_.tamper()) enterTamper(now);
-    else if (state_ != State::SENSOR_FAULT && f_.critical()) enterFault(now);
+  if (state_ != State::TAMPER_ALARM && armed) {
+    if (f_.critical()) startAlarm(now, "ALARM_WIRE_CUT", "WIRE CUT");
+    else if (s_.shock()) startAlarm(now, "ALARM_SHOCK", "SHOCK");
+    else if (TILT_TRIGGERS_ALARM && s_.tilt()) startAlarm(now, "ALARM_TILT", "TILT");
   }
 
   if (n_.online()) netUp_ = now;
@@ -123,7 +112,7 @@ void Safe::update(uint32_t now) {
           st_.setFailed(f);
           bz_.play(Beep::AUTH_FAIL);
           if (f >= MAX_FAILED) {
-            startLockout(now);
+            startAlarm(now, "ALARM_3_WRONG_PINS", "3 WRONG PINS");
           } else {
             setMsg("WRONG PIN", now);
             go(State::LOCKED, now);
@@ -136,6 +125,7 @@ void Safe::update(uint32_t now) {
       if (s_.envStableFor(now) >= ENV_STABLE_MS) {
         sv_.unlock();
         st_.setFailed(0);
+        st_.setUnlocked(true);
         method_ = "MULTI_FACTOR";
         bz_.play(Beep::AUTH_OK);
         go(State::UNLOCKED, now);
@@ -149,40 +139,22 @@ void Safe::update(uint32_t now) {
     case State::UNLOCKED:
       if (b_.pressed() >= 0 || now - since_ >= UNLOCK_HOLD_MS) {
         sv_.lock();
+        st_.setUnlocked(false);
         bz_.play(Beep::LOCKED);
         go(State::LOCKED, now);
       }
       break;
 
-    case State::LOCKOUT:
-      if (now >= lockoutEnd_) {
-        st_.setLockout(false);
-        st_.setFailed(0);
-        go(State::LOCKED, now);
-      }
-      break;
-
     case State::TAMPER_ALARM:
-      if (s_.tamper()) {
-        clearing_ = false;
-      } else {
-        if (!clearing_) { clearing_ = true; clearSince_ = now; }
-        if (now - clearSince_ >= TAMPER_CLEAR_MS) {
+      if (now >= alarmEnd_) {
+        if (s_.tamper() || f_.critical()) {
+          alarmEnd_ = now + ALARM_MS;
+        } else {
           bz_.stop();
-          if (f_.critical()) enterFault(now);
-          else startLockout(now);
-        }
-      }
-      break;
-
-    case State::SENSOR_FAULT:
-      if (f_.critical()) {
-        clearing_ = false;
-      } else {
-        if (!clearing_) { clearing_ = true; clearSince_ = now; }
-        if (now - clearSince_ >= FAULT_CLEAR_MS) {
-          bz_.stop();
-          enterIdle(now);
+          st_.setAlarm(false);
+          st_.setFailed(0);
+          event_ = "NONE";
+          go(State::LOCKED, now);
         }
       }
       break;
@@ -194,10 +166,11 @@ void Safe::update(uint32_t now) {
 
 Telemetry Safe::telemetry(uint32_t now) const {
   Telemetry t = {};
-  bool alarm = state_ == State::TAMPER_ALARM || state_ == State::SENSOR_FAULT;
+  bool alarm = state_ == State::TAMPER_ALARM;
   t.safeState = state_ == State::UNLOCKED ? "UNLOCKED" : (alarm ? "TAMPER_ALARM" : "LOCKED");
   t.fsmState = NAMES[(int)state_];
   t.unlockMethod = method_;
+  t.event = (alarm || now < eventUntil_) ? event_ : "NONE";
   t.tamper = alarm;
   t.failed = st_.failed();
   t.ambient = s_.ldr();
@@ -224,15 +197,13 @@ DisplayInfo Safe::displayInfo(uint32_t now) const {
     case State::PIN_ENTRY: d.title = "PIN"; d.showPin = true; det = "ENTER PIN"; break;
     case State::AUTHENTICATION_PENDING: d.title = "CHECKING"; d.showPin = true; det = "VERIFYING PIN"; break;
     case State::ENVIRONMENT_VERIFICATION: d.title = "LIGHT"; det = "HOLD LIGHT LEVEL"; break;
-    case State::UNLOCKED: d.title = "UNLOCKED"; det = "PRESS ANY = LOCK"; break;
-    case State::TAMPER_ALARM: d.title = "TAMPER!"; det = "SECURED"; break;
-    case State::LOCKOUT: d.title = "LOCKOUT"; break;
-    case State::SENSOR_FAULT: d.title = "FAULT"; det = f_.text(); break;
+    case State::UNLOCKED: d.title = "UNLOCKED"; det = (now < eventUntil_) ? "RESTORED" : "PRESS ANY = LOCK"; break;
+    case State::TAMPER_ALARM: d.title = "TAMPER!"; break;
     default: d.title = "BOOT"; det = "STARTING"; break;
   }
-  if (state_ == State::LOCKOUT) {
-    uint32_t left = lockoutEnd_ > now ? (lockoutEnd_ - now + 999) / 1000 : 0;
-    snprintf(d.detail, sizeof(d.detail), "WAIT %lus", (unsigned long)left);
+  if (state_ == State::TAMPER_ALARM) {
+    uint32_t left = alarmEnd_ > now ? (alarmEnd_ - now + 999) / 1000 : 0;
+    snprintf(d.detail, sizeof(d.detail), "%s %lus", why_, (unsigned long)left);
   } else if (now < msgUntil_ && state_ == State::LOCKED) {
     strncpy(d.detail, msg_, sizeof(d.detail) - 1);
   } else {
