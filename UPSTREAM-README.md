@@ -43,12 +43,3 @@ Core fields: safe_state, tamper_alert, failed_attempts, ambient_sensor_value, se
 ## Limits
 - No servo position feedback: 0 deg is a command, not proof the latch moved.
 - Not yet compiled or bench-tested by the author of this package.
-
-## Power-loss recovery and alarm (NVS)
-Saved in NVS on every change: safe state (locked/unlocked), failed attempts, alarm flag.
-- Reboot while UNLOCKED: servo goes straight back to 90 deg, state UNLOCKED, telemetry carries `"event":"STATE_RESTORED_UNLOCKED"` for 60 s (published as soon as Wi-Fi/MQTT are up).
-- Reboot during an alarm: TAMPER_ALARM is restored from NVS and a fresh 30 s alarm starts (no clock survives power loss), so cutting power cannot skip the lock.
-- Alarm (30 s) triggers: 3 consecutive wrong PINs, shock > 1.85 g (MPU6050 at +-4 g), MPU6050/OLED I2C loss or LDR line fault (< 500 ms), tilt switch.
-- During the alarm: servo 0 deg, buttons ignored, wavering buzzer, `tamper_alert:true`, event = ALARM_3_WRONG_PINS / ALARM_SHOCK / ALARM_WIRE_CUT / ALARM_TILT / ALARM_RESTORED.
-- After 30 s the alarm ends only if no tamper/fault is still active (otherwise it extends); then failed attempts reset and the safe returns to LOCKED.
-- Auto-relock while unlocked is 5 minutes (`UNLOCK_HOLD_MS`) so the unplug test can happen while still UNLOCKED.

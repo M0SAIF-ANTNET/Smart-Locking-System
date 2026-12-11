@@ -1,0 +1,25 @@
+Host tests (mocked I/O; not physical evidence)
+10-second mode: ALL LOGIC TESTS PASSED (alarm=10000 ms).
+30-second mode: ALL LOGIC TESTS PASSED (alarm=30000 ms).
+Network-enabled Net.cpp and main sketch syntax: PASS (actual PubSubClient header, mocked ESP32 API).
+Dashboard JavaScript syntax: PASS.
+
+PASS boot MPU 0x70, +/-4g configuration, health and lock
+PASS fresh LDR + PIN required, unlocked state persisted
+PASS restored event retained even when offline; JSON 421 bytes
+PASS button relock clears remembered unlock
+PASS automatic five-minute relock persists
+PASS missing MPU blocks restore and latches alarm
+PASS active-high tilt blocks restore
+PASS alarm priority over unlocked on reboot; full countdown, then clear
+PASS wrong PIN x3 alarm, button cannot bypass
+PASS cutting power during alarm restarts full timer
+PASS 1.85g shock threshold, immediate secure command
+PASS persistent tilt extends alarm until genuinely clear
+PASS ADC rail fault and recovery
+PASS OLED I2C cut and recovery
+PASS failed IMU read despite ACK, then healthy recovery
+PASS NVS write failure refuses unlock
+PASS unavailable NVS refuses restoration
+
+Actual ESP32 compile: blocked by Windows Illegal System DLL Relocation; real Verify, Upload and bench testing pending.

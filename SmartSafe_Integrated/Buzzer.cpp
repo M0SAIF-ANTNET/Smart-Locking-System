@@ -1,7 +1,15 @@
 #include "Buzzer.h"
 #include "PinConfig.h"
+#include <esp_arduino_version.h>
 
 static const int CH = 2;
+static void toneWrite(uint32_t hz) {
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcWriteTone(Pin::BUZZER, hz);
+#else
+  ledcWriteTone(CH, hz);
+#endif
+}
 
 static const BeepStep P_BOOT[] = {{1000,80},{0,40},{1500,80},{0,40},{2000,120}};
 static const BeepStep P_PRESS[] = {{2000,25}};
@@ -16,17 +24,22 @@ static const BeepStep P_LOCKED[] = {{1200,60},{800,100}};
 #define PICK(x) { s_ = x; n_ = sizeof(x) / sizeof(BeepStep); break; }
 
 void Buzzer::begin() {
-  ledcSetup(CH, 2000, 8);
-  ledcAttachPin(Pin::BUZZER, CH);
-  ledcWriteTone(CH, 0);
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ok_ = ledcAttachChannel(Pin::BUZZER, 2000, 8, CH);
+#else
+  ok_ = ledcSetup(CH, 2000, 8) > 0;
+  if (ok_) ledcAttachPin(Pin::BUZZER, CH);
+#endif
+  if (ok_) toneWrite(0);
 }
 
 void Buzzer::startStep(uint32_t now) {
-  ledcWriteTone(CH, s_[i_].f);
+  if (ok_) toneWrite(s_[i_].f);
   end_ = now + s_[i_].ms;
 }
 
 void Buzzer::play(Beep b, bool loop) {
+  if (!ok_) return;
   if (playing_ && loop_ && !loop) return;
   switch (b) {
     case Beep::BOOT: PICK(P_BOOT)
@@ -48,11 +61,11 @@ void Buzzer::play(Beep b, bool loop) {
 void Buzzer::stop() {
   playing_ = false;
   loop_ = false;
-  ledcWriteTone(CH, 0);
+  if (ok_) toneWrite(0);
 }
 
 void Buzzer::update(uint32_t now) {
-  if (!playing_ || now < end_) return;
+  if (!playing_ || (int32_t)(now - end_) < 0) return;
   if (++i_ >= n_) {
     if (loop_) i_ = 0;
     else { stop(); return; }

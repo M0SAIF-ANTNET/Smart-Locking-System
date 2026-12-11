@@ -26,7 +26,7 @@ pre{background:var(--card);padding:10px;border-radius:8px;overflow:auto;font-siz
 </style>
 </head>
 <body>
-<h1>Smart IoT Safe — <span id="team">QT 001</span></h1>
+<h1>Smart IoT Safe — <span id="team">TQ 001</span></h1>
 <div class="bar">
   <input id="topic" class="topic" value="techquest2026/smartsafe/team-01/status">
   <button id="apply">Connect</button>
@@ -39,11 +39,11 @@ pre{background:var(--card);padding:10px;border-radius:8px;overflow:auto;font-siz
   <div class="card"><div class="k">Tamper alert</div><div class="v" id="tamper">—</div></div>
   <div class="card"><div class="k">Failed attempts</div><div class="v" id="failed">—</div></div>
   <div class="card"><div class="k">Ambient (LDR)</div><div class="v" id="ambient">—</div></div>
-  <div class="card"><div class="k">Servo angle</div><div class="v" id="servo">—</div></div>
+  <div class="card"><div class="k">Servo command angle</div><div class="v" id="servo">—</div></div>
   <div class="card"><div class="k">Last unlock method</div><div class="v" id="method">—</div></div>
   <div class="card"><div class="k">Event</div><div class="v" id="event" style="font-size:15px">—</div></div>
   <div class="card"><div class="k">FSM state</div><div class="v" id="fsm" style="font-size:15px">—</div></div>
-  <div class="card"><div class="k">MPU6050</div><div class="v" id="mpu">—</div></div>
+  <div class="card"><div class="k">IMU (MPU6050 / 6500)</div><div class="v" id="mpu">—</div></div>
   <div class="card"><div class="k">OLED</div><div class="v" id="oled">—</div></div>
   <div class="card"><div class="k">Tilt switch</div><div class="v" id="tilt">—</div></div>
   <div class="card"><div class="k">ADC line</div><div class="v" id="adc">—</div></div>
@@ -103,6 +103,8 @@ function valid(d){
 }
 
 function connect(){
+  if (typeof mqtt === "undefined") { setPill($("conn"), "off", "MQTT library unavailable"); return; }
+  lastRx = 0;
   if (client) { client.end(true); client = null; }
   const topic = $("topic").value.trim();
   setPill($("conn"), "warn", "MQTT: CONNECTING");

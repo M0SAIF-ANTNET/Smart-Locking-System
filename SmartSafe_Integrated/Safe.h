@@ -1,6 +1,5 @@
 #pragma once
 #include <Arduino.h>
-#include "Config.h"
 #include "Types.h"
 #include "Buttons.h"
 #include "Sensors.h"
@@ -9,6 +8,7 @@
 #include "Buzzer.h"
 #include "Storage.h"
 #include "Net.h"
+#include "Config.h"
 
 class Safe {
 public:
@@ -20,11 +20,16 @@ public:
   Telemetry telemetry(uint32_t now) const;
   DisplayInfo displayInfo(uint32_t now) const;
 private:
-  void go(State s, uint32_t now) { state_ = s; since_ = now; }
+  void go(State s, uint32_t now);
+  bool critical() const;
+  const char* faultText() const;
   void setMsg(const char* m, uint32_t now);
   void clearPin();
   void addDigit(int k, uint32_t now);
   void startAlarm(uint32_t now, const char* event, const char* why);
+  void enterFault(uint32_t now);
+  void finishStartup(uint32_t now);
+  bool sensorsClear() const;
 
   Buttons& b_; Sensors& s_; FaultMonitor& f_; ServoCtl& sv_; Buzzer& bz_; Storage& st_; Net& n_;
   State state_ = State::BOOT;
@@ -34,5 +39,6 @@ private:
   const char* method_ = "NONE";
   const char* event_ = "NONE";
   const char* why_ = "";
-  uint32_t since_ = 0, armAt_ = 0, lastInput_ = 0, alarmEnd_ = 0, msgUntil_ = 0, netUp_ = 0, eventUntil_ = 0;
+  bool envReady_ = false, recoverySent_ = false;
+  uint32_t since_ = 0, armAt_ = 0, lastInput_ = 0, alarmEnd_ = 0, msgUntil_ = 0, netUp_ = 0, recoverySentAt_ = 0;
 };
